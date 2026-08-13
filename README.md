@@ -1,6 +1,6 @@
-# Iso0pen Downloader — téléchargeur vidéo sans pub
+# GalsenDownloader — téléchargeur vidéo sans pub
 
-PWA installable. X/Twitter, TikTok, Facebook, Instagram, Snapchat.
+Développé par Iso0pen. PWA installable. X/Twitter, TikTok, Facebook, Instagram, Snapchat.
 
 ## Lancer en local
 

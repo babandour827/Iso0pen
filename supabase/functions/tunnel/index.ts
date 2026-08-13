@@ -18,6 +18,7 @@ const ALLOWED_HOST_SUFFIXES = [
   'ibyteimg.com',
   'muscdn.com',
   'sc-cdn.net',
+  'googlevideo.com',
 ]
 
 function isAllowedHost(hostname: string): boolean {

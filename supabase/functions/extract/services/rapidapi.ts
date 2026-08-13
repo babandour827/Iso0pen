@@ -11,23 +11,27 @@ import type { ExtractResult, MediaItem } from './types.ts'
 const API_URL = 'https://social-download-all-in-one.p.rapidapi.com/v1/social/autolink'
 const API_HOST = 'social-download-all-in-one.p.rapidapi.com'
 
-interface RapidMedia {
+export interface RapidMedia {
   url?: string
   extension?: string
   quality?: string
   type?: string
+  /** Présents sur les réponses YouTube uniquement. */
+  label?: string
+  is_audio?: boolean
+  bitrate?: number
 }
 
-interface RapidResponse {
+export interface RapidResponse {
   medias?: RapidMedia[]
   title?: string
   thumbnail?: string
 }
 
-type ResolvedMedia = RapidMedia & { url: string }
+export type ResolvedMedia = RapidMedia & { url: string }
 
 /** Dernier segment du chemin, pour un nom de fichier lisible sans dépendre d'un id fourni par l'API. */
-function slugFromUrl(url: string): string {
+export function slugFromUrl(url: string): string {
   const path = url.replace(/^https?:\/\//, '').replace(/[?#].*$/, '')
   const seg = path.split('/').filter(Boolean).pop() ?? 'video'
   return seg.replace(/[^\w-]/g, '').slice(0, 24) || 'video'
@@ -35,22 +39,15 @@ function slugFromUrl(url: string): string {
 
 const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'ogg']
 
-/** L'API renvoie parfois une piste audio extraite à côté des variantes vidéo :
- *  l'app ne sait pas proposer un item "audio" (MediaItem.kind s'arrête à
- *  video/image/gif), donc on l'écarte plutôt que de fausser le picker. */
-function isAudio(media: RapidMedia): boolean {
-  if (media.type === 'audio') return true
-  const ext = media.extension?.replace(/^\./, '').toLowerCase()
-  return !!ext && AUDIO_EXTENSIONS.includes(ext)
-}
-
-function extensionOf(media: RapidMedia): string {
+export function extensionOf(media: RapidMedia): string {
   const raw = media.extension?.replace(/^\./, '').toLowerCase()
   if (raw) return raw
   return media.type === 'image' ? 'jpg' : 'mp4'
 }
 
-function kindOf(ext: string): 'video' | 'image' | 'gif' {
+export function kindOf(media: RapidMedia): MediaItem['kind'] {
+  const ext = extensionOf(media)
+  if (media.type === 'audio' || AUDIO_EXTENSIONS.includes(ext)) return 'audio'
   if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'image'
   if (ext === 'gif') return 'gif'
   return 'video'
@@ -69,7 +66,7 @@ function qualityScore(quality: string | undefined): number {
   return score
 }
 
-function toMediaItem(
+export function toMediaItem(
   media: ResolvedMedia,
   postUrl: string,
   thumbnail: string | undefined,
@@ -78,24 +75,33 @@ function toMediaItem(
 ): MediaItem {
   const suffix = index > 0 ? `-${index + 1}` : ''
   const ext = extensionOf(media)
-  const kind = kindOf(ext)
+  const kind = kindOf(media)
+  // "MP3" seulement si le fichier en est vraiment un — sinon (m4a, opus…)
+  // afficher le format réel plutôt que d'induire en erreur sur l'extension.
+  const qualityLabel =
+    kind === 'audio'
+      ? ext === 'mp3'
+        ? 'MP3'
+        : `Audio (${ext.toUpperCase()})`
+      : (media.quality?.replace(/_/g, ' ') ?? (kind === 'image' ? 'Image' : 'HD'))
   return {
     sourceUrl: media.url,
-    filename: `iso0pen-${platformId}-${slugFromUrl(postUrl)}${suffix}.${ext}`,
-    qualityLabel: media.quality?.replace(/_/g, ' ') ?? (kind === 'image' ? 'Image' : 'HD'),
+    filename: `galsen-${platformId}-${slugFromUrl(postUrl)}${suffix}.${ext}`,
+    qualityLabel,
     thumbnailUrl: thumbnail,
     kind,
   }
 }
 
-export async function extractViaRapidApi(
-  url: string,
-  platformId: string,
-  label: string,
-): Promise<ExtractResult> {
+/** Résultat de l'appel HTTP brut, sans sélection de médias : partagé entre
+ *  extractViaRapidApi (TikTok/Facebook/Instagram/Snapchat) et youtube.ts, qui
+ *  ont chacun leur propre logique de classement des qualités. */
+export type RapidFetchResult = { ok: true; data: RapidResponse } | { ok: false; result: ExtractResult }
+
+export async function fetchRapidApi(url: string, label: string): Promise<RapidFetchResult> {
   const apiKey = Deno.env.get('RAPIDAPI_KEY')
   if (!apiKey) {
-    return { type: 'error', status: 500, message: `${label} : RAPIDAPI_KEY non configurée côté serveur.` }
+    return { ok: false, result: { type: 'error', status: 500, message: `${label} : RAPIDAPI_KEY non configurée côté serveur.` } }
   }
 
   // Sans timeout, une API tierce lente fait tourner la fonction jusqu'à sa
@@ -115,33 +121,44 @@ export async function extractViaRapidApi(
       signal: abort,
     })
   } catch {
-    return { type: 'error', status: 504, message: `${label} n'a pas répondu à temps.` }
+    return { ok: false, result: { type: 'error', status: 504, message: `${label} n'a pas répondu à temps.` } }
   }
 
   if (res.status === 429) {
-    return { type: 'error', status: 429, message: 'Quota API atteint. Réessaie plus tard.' }
+    return { ok: false, result: { type: 'error', status: 429, message: 'Quota API atteint. Réessaie plus tard.' } }
   }
   if (!res.ok) {
-    return { type: 'error', status: 502, message: `${label} a refusé la requête.` }
+    return { ok: false, result: { type: 'error', status: 502, message: `${label} a refusé la requête.` } }
   }
 
   let data: RapidResponse
   try {
     data = await res.json()
   } catch {
-    return { type: 'error', status: 502, message: 'Réponse illisible depuis le service d’extraction.' }
+    return { ok: false, result: { type: 'error', status: 502, message: 'Réponse illisible depuis le service d’extraction.' } }
   }
 
-  const medias = (data.medias ?? []).filter(
-    (m): m is ResolvedMedia => !!m.url && !isAudio(m),
-  )
+  return { ok: true, data }
+}
+
+export async function extractViaRapidApi(
+  url: string,
+  platformId: string,
+  label: string,
+): Promise<ExtractResult> {
+  const fetched = await fetchRapidApi(url, label)
+  if (!fetched.ok) return fetched.result
+  const data = fetched.data
+
+  const medias = (data.medias ?? []).filter((m): m is ResolvedMedia => !!m.url)
   if (medias.length === 0) {
     return { type: 'error', status: 404, message: 'Aucun média téléchargeable sur ce post.' }
   }
 
-  const images = medias.filter((m) => kindOf(extensionOf(m)) === 'image')
+  const images = medias.filter((m) => kindOf(m) === 'image')
+  const audios = medias.filter((m) => kindOf(m) === 'audio')
   const videos = medias
-    .filter((m) => kindOf(extensionOf(m)) !== 'image')
+    .filter((m) => kindOf(m) === 'video' || kindOf(m) === 'gif')
     .sort((a, b) => qualityScore(b.quality) - qualityScore(a.quality))
 
   if (videos.length > 0) {
@@ -158,6 +175,12 @@ export async function extractViaRapidApi(
       })
       .map((m, i) => toMediaItem(m, url, data.thumbnail, platformId, i))
 
+    // La meilleure piste audio (souvent extraite par l'API à côté de la
+    // vidéo) devient une option de plus dans le même choix, pas un item à part.
+    if (audios.length > 0) {
+      items.push(toMediaItem(audios[0], url, data.thumbnail, platformId, items.length))
+    }
+
     if (items.length === 1) {
       return { type: 'single', item: items[0] }
     }
@@ -166,10 +189,19 @@ export async function extractViaRapidApi(
 
   // Carrousel de photos : chaque entrée est un contenu distinct, on les
   // garde toutes. (videos.length === 0 ici implique images nonvide, puisque
-  // medias ne contient que des images/vidéos et n'est pas vide.)
-  const items = images.map((m, i) => toMediaItem(m, url, data.thumbnail, platformId, i))
-  if (items.length === 1) {
-    return { type: 'single', item: items[0] }
+  // medias ne contient que des images/vidéos/audio et n'est pas vide — sauf
+  // si le post n'a qu'une piste audio sans image, cas géré par le fallback.)
+  if (images.length > 0) {
+    const items = images.map((m, i) => toMediaItem(m, url, data.thumbnail, platformId, i))
+    if (items.length === 1) {
+      return { type: 'single', item: items[0] }
+    }
+    return { type: 'picker', reason: 'carousel', items }
   }
-  return { type: 'picker', reason: 'carousel', items }
+
+  if (audios.length > 0) {
+    return { type: 'single', item: toMediaItem(audios[0], url, data.thumbnail, platformId, 0) }
+  }
+
+  return { type: 'error', status: 404, message: 'Aucun média téléchargeable sur ce post.' }
 }

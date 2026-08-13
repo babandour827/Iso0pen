@@ -18,7 +18,7 @@
   --color-success: var(--color-success);
 }
 
-/* Thème sombre unique — pas de variante claire, c'est l'identité du produit. */
+/* Sombre par défaut — identité principale du produit. */
 :root {
   --color-bg: #0a0d16;
   --color-surface: #131829;
@@ -33,9 +33,29 @@
   --color-success: #22c55e;
 }
 
+/* Variante claire, activée via [data-theme="light"] sur <html> (réglage
+ * Paramètres, persisté côté client — voir src/lib/theme.ts). */
+:root[data-theme='light'] {
+  --color-bg: #faf9fc;
+  --color-surface: #ffffff;
+  --color-surface-2: #f3f1f7;
+  --color-text: #17151f;
+  --color-text-soft: #6b6775;
+  --color-border: #e6e3ec;
+  --color-purple: #a855f7;
+  --color-pink: #ec4899;
+  --color-accent: #ec4899;
+  --color-accent-soft: #ec489918;
+  --color-success: #16a34a;
+}
+
 html {
   background: var(--color-bg);
   color-scheme: dark;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
 }
 
 body {

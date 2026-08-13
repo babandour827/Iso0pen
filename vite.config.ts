@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
-        name: 'Iso0pen Downloader',
-        short_name: 'Iso0pen',
-        description: 'Colle le lien, récupère la vidéo. Sans pub, sans compte, sans tracker.',
+        name: 'GalsenDownloader',
+        short_name: 'Galsen',
+        description: 'Colle le lien, récupère la vidéo. Sans pub, sans compte, sans tracker. Développé par Iso0pen.',
         lang: 'fr',
         theme_color: '#0a0d16',
         background_color: '#0a0d16',

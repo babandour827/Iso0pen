@@ -1,4 +1,4 @@
-export type Platform = 'twitter' | 'tiktok' | 'facebook' | 'instagram' | 'snapchat' | 'unknown'
+export type Platform = 'twitter' | 'tiktok' | 'facebook' | 'instagram' | 'snapchat' | 'youtube' | 'unknown'
 
 export interface PlatformInfo {
   id: Platform
@@ -12,6 +12,7 @@ export const PLATFORMS: PlatformInfo[] = [
   { id: 'facebook', label: 'Facebook', status: 'actif' },
   { id: 'instagram', label: 'Instagram', status: 'actif' },
   { id: 'snapchat', label: 'Snapchat', status: 'actif' },
+  { id: 'youtube', label: 'YouTube', status: 'bientôt' },
 ]
 
 export function detectPlatform(url: string): Platform {
@@ -22,6 +23,7 @@ export function detectPlatform(url: string): Platform {
   if (/facebook\.com|fb\.watch/.test(u)) return 'facebook'
   if (/instagram\.com/.test(u)) return 'instagram'
   if (/snapchat\.com/.test(u)) return 'snapchat'
+  if (/(youtube\.com\/(watch\?.*v=|shorts\/|embed\/)|youtu\.be\/)/.test(u)) return 'youtube'
   return 'unknown'
 }
 
@@ -31,7 +33,7 @@ export interface MediaItem {
   filename: string
   qualityLabel: string
   thumbnailUrl?: string
-  kind: 'video' | 'image' | 'gif'
+  kind: 'video' | 'image' | 'gif' | 'audio'
 }
 
 // Un seul média -> 'single'. Choix à faire -> 'picker', avec la raison :

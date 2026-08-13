@@ -12,7 +12,7 @@ export interface MediaItem {
   filename: string
   qualityLabel: string
   thumbnailUrl?: string
-  kind: 'video' | 'image' | 'gif'
+  kind: 'video' | 'image' | 'gif' | 'audio'
 }
 
 export type ExtractResult =

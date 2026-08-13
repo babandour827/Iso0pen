@@ -4,6 +4,7 @@ import { tiktokService } from './services/tiktok.ts'
 import { facebookService } from './services/facebook.ts'
 import { instagramService } from './services/instagram.ts'
 import { snapchatService } from './services/snapchat.ts'
+import { youtubeService } from './services/youtube.ts'
 import { sign } from '../_shared/signing.ts'
 import { rateLimit } from '../_shared/rate-limit.ts'
 
@@ -15,6 +16,7 @@ const SERVICES: PlatformService[] = [
   facebookService,
   instagramService,
   snapchatService,
+  youtubeService,
 ]
 
 const CORS_HEADERS = {

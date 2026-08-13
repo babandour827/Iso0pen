@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   detectPlatform,
   extractVideo,
@@ -7,16 +7,35 @@ import {
   type MediaItem,
   type Platform,
 } from './lib/extract'
+import { addHistoryEntry, clearHistory, getHistory, relativeTime, type HistoryEntry } from './lib/history'
+import { getReduceMotion, setReduceMotion as persistReduceMotion } from './lib/settings'
+import { applyTheme, getTheme, setTheme as persistTheme, type Theme } from './lib/theme'
+import { getDict, getLang, setLang as persistLang, type Dict, type Lang } from './lib/i18n'
 
 type Status = 'idle' | 'loading' | 'error' | 'done'
+type Tab = 'home' | 'downloads' | 'settings'
 
 function App() {
+  const [tab, setTab] = useState<Tab>('home')
   const [url, setUrl] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState('')
   const [outcome, setOutcome] = useState<ExtractOutcome | null>(null)
   const [platform, setPlatform] = useState<Platform>('unknown')
+  const [history, setHistory] = useState<HistoryEntry[]>(() => getHistory())
+  const [reduceMotion, setReduceMotion] = useState(() => getReduceMotion())
+  const [theme, setThemeState] = useState<Theme>(() => getTheme())
+  const [lang, setLangState] = useState<Lang>(() => getLang())
   const abortRef = useRef<AbortController | null>(null)
+  const t = getDict(lang)
+
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -34,14 +53,14 @@ function App() {
 
     if (p === 'unknown') {
       setStatus('error')
-      setError('Lien non reconnu. Colle un lien de post X, TikTok, Facebook, Instagram ou Snapchat.')
+      setError(t.errorUnknownPlatform)
       return
     }
 
     const info = PLATFORMS.find((pl) => pl.id === p)
     if (info?.status === 'bientôt') {
       setStatus('error')
-      setError(`${info.label} arrive bientôt — pas encore disponible.`)
+      setError(t.errorComingSoon(info.label))
       return
     }
 
@@ -50,6 +69,18 @@ function App() {
       const result = await extractVideo(url, controller.signal)
       setOutcome(result)
       setStatus('done')
+
+      const first = result.type === 'single' ? result.item : result.items[0]
+      setHistory(
+        addHistoryEntry({
+          url,
+          platform: p,
+          filename: first.filename,
+          qualityLabel: result.type === 'picker' ? t.choicesCount(result.items.length) : first.qualityLabel,
+          thumbnailUrl: first.thumbnailUrl,
+          timestamp: Date.now(),
+        }),
+      )
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       setStatus('error')
@@ -57,116 +88,397 @@ function App() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-bg flex flex-col items-center px-4 py-10 sm:py-16">
-      <BackgroundIcons />
+  function handleToggleReduceMotion() {
+    const next = !reduceMotion
+    setReduceMotion(next)
+    persistReduceMotion(next)
+  }
 
-      <header className="w-full max-w-xl flex items-center justify-between mb-10 sm:mb-14">
-        <span className="gradient-text font-extrabold text-2xl tracking-tight">Iso0pen</span>
-        <span className="text-[11px] font-medium text-text-soft bg-surface-2 border border-border rounded-full px-3 py-1">
-          Downloader
+  function handleThemeChange(next: Theme) {
+    setThemeState(next)
+    persistTheme(next)
+  }
+
+  function handleLangChange(next: Lang) {
+    setLangState(next)
+    persistLang(next)
+  }
+
+  function handleClearHistory() {
+    clearHistory()
+    setHistory([])
+  }
+
+  function handleSelectHistoryEntry(entry: HistoryEntry) {
+    setUrl(entry.url)
+    setTab('home')
+  }
+
+  return (
+    <div className="min-h-screen bg-bg flex flex-col items-center px-4 pt-10 sm:pt-16 pb-24">
+      <BackgroundIcons reduceMotion={reduceMotion} />
+
+      <header className="w-full max-w-xl flex items-center justify-between gap-3 mb-10 sm:mb-14">
+        <span className="gradient-text font-extrabold text-xl sm:text-2xl tracking-tight">GalsenDownloader</span>
+        <span className="shrink-0 text-[11px] font-medium text-text-soft bg-surface-2 border border-border rounded-full px-3 py-1">
+          by Iso0pen
         </span>
       </header>
 
-      <main className="w-full max-w-xl">
-        <h1 className="text-3xl sm:text-4xl font-bold leading-tight mb-3 text-text tracking-tight">
-          Colle le lien.
-          <br />
-          <span className="gradient-text">Récupère</span> la vidéo.
-        </h1>
-        <p className="text-text-soft text-sm mb-6">
-          Aucune pub. Aucun compte. Aucun tracker. Le fichier, point.
-        </p>
+      <main className="w-full max-w-xl flex-1">
+        {tab === 'home' && (
+          <>
+            <h1 className="text-3xl sm:text-4xl font-bold leading-tight mb-3 text-text tracking-tight">
+              {t.headline1}
+              <br />
+              <span className="gradient-text">{t.headlineHighlight}</span> {t.headline2}
+            </h1>
+            <p className="text-text-soft text-sm mb-6">{t.subtitle}</p>
 
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-text-soft pointer-events-none">
-              <PasteIcon />
-            </span>
-            <label htmlFor="url" className="sr-only">
-              Lien du post à télécharger
-            </label>
-            <input
-              id="url"
-              name="url"
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://x.com/utilisateur/status/…"
-              className="glow-ring w-full bg-surface border border-border rounded-2xl pl-11 pr-4 py-3.5 text-base sm:text-sm text-text placeholder:text-text-soft outline-none transition-shadow"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={status === 'loading' || url.trim() === ''}
-            className="inline-flex items-center justify-center gap-2 gradient-bg text-white font-semibold text-sm px-6 py-3.5 rounded-2xl shadow-lg shadow-pink-500/25 hover:brightness-110 active:brightness-95 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
-          >
-            {status === 'loading' ? <Spinner /> : <BoltIcon />}
-            {status === 'loading' ? 'Extraction…' : 'Extraire'}
-          </button>
-        </form>
-
-        <ul className="flex flex-wrap gap-2 mt-5 list-none p-0">
-          {PLATFORMS.map((p) => (
-            <li
-              key={p.id}
-              className="flex items-center gap-2 bg-surface border border-border rounded-2xl pl-3 pr-3.5 py-2"
-            >
-              <PlatformIcon id={p.id} />
-              <span className="text-xs font-medium text-text">{p.label}</span>
-              <span className="flex items-center gap-1.5 ml-1 pl-2.5 border-l border-border">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    p.status === 'actif' ? 'bg-success glow-dot' : 'bg-text-soft/40'
-                  }`}
-                />
-                <span
-                  className={`text-[10px] uppercase font-medium ${
-                    p.status === 'actif' ? 'text-success' : 'text-text-soft'
-                  }`}
-                >
-                  {p.status}
+            <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-text-soft pointer-events-none">
+                  <PasteIcon />
                 </span>
-              </span>
-            </li>
-          ))}
-        </ul>
+                <label htmlFor="url" className="sr-only">
+                  {t.urlLabel}
+                </label>
+                <input
+                  id="url"
+                  name="url"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder={t.placeholder}
+                  className="glow-ring w-full bg-surface border border-border rounded-2xl pl-11 pr-4 py-3.5 text-base sm:text-sm text-text placeholder:text-text-soft outline-none transition-shadow"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={status === 'loading' || url.trim() === ''}
+                className="inline-flex items-center justify-center gap-2 gradient-bg text-white font-semibold text-sm px-6 py-3.5 rounded-2xl shadow-lg shadow-pink-500/25 hover:brightness-110 active:brightness-95 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
+              >
+                {status === 'loading' ? <Spinner /> : <BoltIcon />}
+                {status === 'loading' ? t.extracting : t.extract}
+              </button>
+            </form>
 
-        {/* aria-live : sinon un lecteur d'écran n'annonce ni l'erreur ni le résultat. */}
-        <div aria-live="polite" aria-atomic="true">
-          {status === 'error' && (
-            <div className="animate-in mt-6 flex items-start gap-3 bg-rose-500/10 border border-rose-500/25 rounded-2xl px-4 py-3">
-              <ErrorIcon />
-              <p className="text-sm text-text">{error}</p>
+            <ul className="flex flex-wrap gap-2 mt-5 list-none p-0">
+              {PLATFORMS.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-center gap-2 bg-surface border border-border rounded-2xl pl-3 pr-3.5 py-2"
+                >
+                  <PlatformIcon id={p.id} />
+                  <span className="text-xs font-medium text-text">{p.label}</span>
+                </li>
+              ))}
+            </ul>
+
+            {/* aria-live : sinon un lecteur d'écran n'annonce ni l'erreur ni le résultat. */}
+            <div aria-live="polite" aria-atomic="true">
+              {status === 'error' && (
+                <div className="animate-in mt-6 flex items-start gap-3 bg-rose-500/10 border border-rose-500/25 rounded-2xl px-4 py-3">
+                  <ErrorIcon />
+                  <p className="text-sm text-text">{error}</p>
+                </div>
+              )}
+
+              {status === 'done' && outcome?.type === 'single' && (
+                <ResultCard platform={platform} item={outcome.item} t={t} />
+              )}
+
+              {status === 'done' && outcome?.type === 'picker' && outcome.reason === 'quality' && (
+                <QualityPicker items={outcome.items} t={t} />
+              )}
+
+              {status === 'done' && outcome?.type === 'picker' && outcome.reason === 'carousel' && (
+                <CarouselPicker items={outcome.items} t={t} />
+              )}
             </div>
-          )}
+          </>
+        )}
 
-          {status === 'done' && outcome?.type === 'single' && (
-            <ResultCard platform={platform} item={outcome.item} />
-          )}
+        {tab === 'downloads' && (
+          <DownloadsView history={history} onSelect={handleSelectHistoryEntry} onClear={handleClearHistory} t={t} />
+        )}
 
-          {status === 'done' && outcome?.type === 'picker' && outcome.reason === 'quality' && (
-            <QualityPicker items={outcome.items} />
-          )}
-
-          {status === 'done' && outcome?.type === 'picker' && outcome.reason === 'carousel' && (
-            <CarouselPicker items={outcome.items} />
-          )}
-        </div>
+        {tab === 'settings' && (
+          <SettingsView
+            reduceMotion={reduceMotion}
+            onToggleReduceMotion={handleToggleReduceMotion}
+            historyCount={history.length}
+            onClearHistory={handleClearHistory}
+            theme={theme}
+            onThemeChange={handleThemeChange}
+            lang={lang}
+            onLangChange={handleLangChange}
+            t={t}
+          />
+        )}
       </main>
 
-      <footer className="mt-auto pt-16 text-center">
-        <p className="text-[11px] text-text-soft">Iso0pen — outils sans compromis.</p>
+      <footer className="pt-16 text-center">
+        <p className="text-[11px] text-text-soft">GalsenDownloader — développé par Iso0pen.</p>
       </footer>
+
+      <BottomNav tab={tab} onChange={setTab} t={t} />
     </div>
   )
 }
 
-function ResultCard({ platform, item }: { platform: Platform; item: MediaItem }) {
+function BottomNav({ tab, onChange, t }: { tab: Tab; onChange: (t: Tab) => void; t: Dict }) {
+  return (
+    <nav className="fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border">
+      <div className="max-w-xl mx-auto grid grid-cols-3">
+        <NavButton active={tab === 'home'} onClick={() => onChange('home')} icon={<HomeIcon />} label={t.navHome} />
+        <NavButton
+          active={tab === 'downloads'}
+          onClick={() => onChange('downloads')}
+          icon={<DownloadIcon />}
+          label={t.navDownloads}
+        />
+        <NavButton
+          active={tab === 'settings'}
+          onClick={() => onChange('settings')}
+          icon={<SettingsIcon />}
+          label={t.navSettings}
+        />
+      </div>
+    </nav>
+  )
+}
+
+function NavButton({
+  active,
+  onClick,
+  icon,
+  label,
+}: {
+  active: boolean
+  onClick: () => void
+  icon: React.ReactNode
+  label: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-col items-center gap-1 py-2.5 transition-colors ${
+        active ? 'text-pink-400' : 'text-text-soft hover:text-text'
+      }`}
+    >
+      {icon}
+      <span className="text-[10px] font-medium">{label}</span>
+    </button>
+  )
+}
+
+function DownloadsView({
+  history,
+  onSelect,
+  onClear,
+  t,
+}: {
+  history: HistoryEntry[]
+  onSelect: (entry: HistoryEntry) => void
+  onClear: () => void
+  t: Dict
+}) {
+  return (
+    <div className="animate-in">
+      <h1 className="text-2xl font-bold text-text tracking-tight mb-1">{t.downloadsTitle}</h1>
+      <p className="text-text-soft text-sm mb-6">{t.downloadsSubtitle}</p>
+
+      {history.length === 0 ? (
+        <div className="bg-surface border border-border rounded-2xl px-5 py-10 text-center">
+          <p className="text-sm text-text-soft">{t.downloadsEmpty}</p>
+        </div>
+      ) : (
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
+          <ul className="list-none p-0 divide-y divide-border">
+            {history.map((entry, i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(entry)}
+                  className="w-full flex items-center gap-3 px-5 py-3 text-left hover:bg-surface-2 transition"
+                >
+                  {entry.thumbnailUrl ? (
+                    <img src={entry.thumbnailUrl} alt="" className="size-11 rounded-lg object-cover shrink-0 bg-surface-2" />
+                  ) : (
+                    <div className="size-11 rounded-lg bg-surface-2 shrink-0 flex items-center justify-center">
+                      <PlatformIcon id={entry.platform} size={18} />
+                    </div>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-medium text-text truncate">{entry.filename}</span>
+                    <span className="block text-[11px] text-text-soft">
+                      {entry.qualityLabel} · {relativeTime(entry.timestamp)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="px-5 py-3 border-t border-border">
+            <button type="button" onClick={onClear} className="text-xs font-medium text-rose-400 hover:text-rose-300 transition">
+              {t.clearHistory}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SettingsView({
+  reduceMotion,
+  onToggleReduceMotion,
+  historyCount,
+  onClearHistory,
+  theme,
+  onThemeChange,
+  lang,
+  onLangChange,
+  t,
+}: {
+  reduceMotion: boolean
+  onToggleReduceMotion: () => void
+  historyCount: number
+  onClearHistory: () => void
+  theme: Theme
+  onThemeChange: (theme: Theme) => void
+  lang: Lang
+  onLangChange: (lang: Lang) => void
+  t: Dict
+}) {
+  return (
+    <div className="animate-in">
+      <h1 className="text-2xl font-bold text-text tracking-tight mb-1">{t.settingsTitle}</h1>
+      <p className="text-text-soft text-sm mb-6">{t.settingsSubtitle}</p>
+
+      <div className="bg-surface border border-border rounded-2xl divide-y divide-border overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-text">{t.themeLabel}</span>
+            <span className="block text-[11px] text-text-soft">{t.themeDesc}</span>
+          </span>
+          <SegmentedControl
+            value={theme}
+            onChange={onThemeChange}
+            options={[
+              { value: 'dark', label: t.dark },
+              { value: 'light', label: t.light },
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-text">{t.languageLabel}</span>
+            <span className="block text-[11px] text-text-soft">{t.languageDesc}</span>
+          </span>
+          <SegmentedControl
+            value={lang}
+            onChange={onLangChange}
+            options={[
+              { value: 'fr', label: 'FR' },
+              { value: 'en', label: 'EN' },
+            ]}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-text">{t.reduceMotion}</span>
+            <span className="block text-[11px] text-text-soft">{t.reduceMotionDesc}</span>
+          </span>
+          <Switch checked={reduceMotion} onChange={onToggleReduceMotion} />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-text">{t.historyLabel}</span>
+            <span className="block text-[11px] text-text-soft">
+              {historyCount > 0 ? t.historyCount(historyCount) : t.historyEmpty}
+            </span>
+          </span>
+          {historyCount > 0 && (
+            <button
+              type="button"
+              onClick={onClearHistory}
+              className="shrink-0 text-xs font-medium text-rose-400 hover:text-rose-300 transition"
+            >
+              {t.clear}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-surface border border-border rounded-2xl px-5 py-4 mt-4">
+        <p className="text-sm font-medium text-text mb-1">{t.storageLabel}</p>
+        <p className="text-[11px] text-text-soft">{t.storageDesc}</p>
+      </div>
+
+      <div className="bg-surface border border-border rounded-2xl px-5 py-4 mt-4">
+        <p className="text-sm font-medium text-text mb-1">{t.aboutLabel}</p>
+        <p className="text-[11px] text-text-soft">{t.aboutDesc}</p>
+      </div>
+    </div>
+  )
+}
+
+function SegmentedControl<V extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: V
+  onChange: (v: V) => void
+  options: { value: V; label: string }[]
+}) {
+  return (
+    <div className="shrink-0 flex bg-surface-2 border border-border rounded-full p-0.5">
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          onClick={() => onChange(opt.value)}
+          className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+            value === opt.value ? 'gradient-bg text-white' : 'text-text-soft hover:text-text'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Switch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onChange}
+      className={`shrink-0 relative w-10 h-6 rounded-full transition-colors ${checked ? 'gradient-bg' : 'bg-surface-2 border border-border'}`}
+    >
+      <span
+        className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${
+          checked ? 'translate-x-[18px]' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  )
+}
+
+function ResultCard({ platform, item, t }: { platform: Platform; item: MediaItem; t: Dict }) {
   const label = PLATFORMS.find((p) => p.id === platform)?.label
 
   return (
@@ -194,21 +506,21 @@ function ResultCard({ platform, item }: { platform: Platform; item: MediaItem })
           className="flex items-center justify-center gap-2 gradient-bg text-white font-semibold text-sm px-6 py-3 rounded-2xl shadow-lg shadow-pink-500/25 hover:brightness-110 active:brightness-95 transition"
         >
           <DownloadIcon />
-          Télécharger
+          {t.download}
         </a>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-4">
-          <TrustBadge label="Sans pub" />
-          <TrustBadge label="Sans tracker" />
-          <TrustBadge label="Sans compte" />
+          <TrustBadge label={t.noAds} />
+          <TrustBadge label={t.noTracker} />
+          <TrustBadge label={t.noAccount} />
         </div>
-        <p className="mt-3 text-[11px] text-text-soft">Le lien expire dans 30 minutes.</p>
+        <p className="mt-3 text-[11px] text-text-soft">{t.linkExpires}</p>
       </div>
     </div>
   )
 }
 
-function QualityPicker({ items }: { items: MediaItem[] }) {
+function QualityPicker({ items, t }: { items: MediaItem[]; t: Dict }) {
   const thumbnail = items.find((i) => i.thumbnailUrl)?.thumbnailUrl
 
   return (
@@ -217,7 +529,7 @@ function QualityPicker({ items }: { items: MediaItem[] }) {
         <img src={thumbnail} alt="" loading="lazy" className="w-full max-h-64 object-cover bg-surface-2" />
       )}
       <div className="px-5 py-5">
-        <p className="text-xs text-text-soft mb-4">Choisis la qualité</p>
+        <p className="text-xs text-text-soft mb-4">{t.chooseQuality}</p>
         <div className="flex flex-col gap-2">
           {items.map((item) => (
             <a
@@ -231,16 +543,16 @@ function QualityPicker({ items }: { items: MediaItem[] }) {
             </a>
           ))}
         </div>
-        <p className="mt-4 text-[11px] text-text-soft">Le lien expire dans 30 minutes.</p>
+        <p className="mt-4 text-[11px] text-text-soft">{t.linkExpires}</p>
       </div>
     </div>
   )
 }
 
-function CarouselPicker({ items }: { items: MediaItem[] }) {
+function CarouselPicker({ items, t }: { items: MediaItem[]; t: Dict }) {
   return (
     <div className="animate-in mt-8 bg-surface border border-border rounded-2xl px-5 py-5 shadow-xl shadow-black/20">
-      <p className="text-xs text-text-soft mb-4">{items.length} médias trouvés — choisis</p>
+      <p className="text-xs text-text-soft mb-4">{t.mediaFoundChoose(items.length)}</p>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {items.map((item, i) => (
           <a
@@ -285,20 +597,16 @@ const BACKGROUND_ICONS: {
   { id: 'tiktok', style: { top: '48%', left: '2%' }, size: 190, tint: 'pink', float: 'float-c' },
   { id: 'snapchat', style: { top: '55%', right: '4%' }, size: 150, tint: 'purple', float: 'float-d' },
   { id: 'facebook', style: { bottom: '6%', left: '10%' }, size: 120, tint: 'purple', float: 'float-b' },
-  { id: 'tiktok', style: { bottom: '4%', right: '12%' }, size: 110, tint: 'pink', float: 'float-a' },
+  { id: 'youtube', style: { bottom: '4%', right: '12%' }, size: 130, tint: 'pink', float: 'float-a' },
 ]
 
 /** Icônes de plateformes géantes, floutées et animées en arrière-plan —
  *  purement décoratif, masqué aux lecteurs d'écran. */
-function BackgroundIcons() {
+function BackgroundIcons({ reduceMotion }: { reduceMotion: boolean }) {
   return (
     <div className="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
       {BACKGROUND_ICONS.map((icon, i) => (
-        <div
-          key={i}
-          className={`absolute blur-[1px] ${icon.float}`}
-          style={icon.style}
-        >
+        <div key={i} className={`absolute blur-[1px] ${reduceMotion ? '' : icon.float}`} style={icon.style}>
           <PlatformIcon
             id={icon.id}
             size={icon.size}
@@ -345,9 +653,34 @@ function PlatformIcon({ id, size = 14, className = 'text-text-soft shrink-0' }: 
           <path d="M12 4c-3 0-5 2.3-5 5.2 0 1-.1 1.7-.5 2.3-.4.6-1 .9-1.7 1.1-.3.1-.5.4-.4.7.2.6 1 1 1.8 1.2-.1.3-.2.6 0 .9.3.4 1 .5 1.6.5.1.5.3 1.3 1.4 1.3.7 0 1.2-.3 1.8-.3.6 0 1 .5 3 .5s2.4-.5 3-.5c.6 0 1.1.3 1.8.3 1.1 0 1.3-.8 1.4-1.3.6 0 1.3-.1 1.6-.5.2-.3.1-.6 0-.9.8-.2 1.6-.6 1.8-1.2.1-.3-.1-.6-.4-.7-.7-.2-1.3-.5-1.7-1.1-.4-.6-.5-1.3-.5-2.3C17 6.3 15 4 12 4z" />
         </svg>
       )
+    case 'youtube':
+      return (
+        <svg {...common} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <rect x="3" y="6" width="18" height="12" rx="4" />
+          <path d="M10.5 9.5v5l4.5-2.5-4.5-2.5z" fill="currentColor" stroke="none" />
+        </svg>
+      )
     default:
       return null
   }
+}
+
+function HomeIcon() {
+  return (
+    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 11.5 12 4l8 7.5" />
+      <path d="M6 10v9a1 1 0 0 0 1 1h3v-5h4v5h3a1 1 0 0 0 1-1v-9" />
+    </svg>
+  )
+}
+
+function SettingsIcon() {
+  return (
+    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  )
 }
 
 function PasteIcon() {

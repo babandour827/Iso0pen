@@ -44,7 +44,7 @@ function toMediaItem(media: MediaDetail, author: string, id: string, index: numb
     if (!media.media_url_https) return null
     return {
       sourceUrl: media.media_url_https,
-      filename: `iso0pen-${author}-${id}${suffix}.jpg`,
+      filename: `galsen-${author}-${id}${suffix}.jpg`,
       qualityLabel: 'Image',
       thumbnailUrl: media.media_url_https,
       kind: 'image',
@@ -56,7 +56,7 @@ function toMediaItem(media: MediaDetail, author: string, id: string, index: numb
 
   return {
     sourceUrl: variant.src,
-    filename: `iso0pen-${author}-${id}${suffix}.mp4`,
+    filename: `galsen-${author}-${id}${suffix}.mp4`,
     qualityLabel:
       resolutionFrom(variant.src) ??
       (variant.bitrate ? `${Math.round(variant.bitrate / 1000)} kbps` : 'HD'),
