@@ -11,6 +11,7 @@ export interface Dict {
   extracting: string
   errorUnknownPlatform: string
   errorComingSoon: (label: string) => string
+  comingSoon: string
   navHome: string
   navDownloads: string
   navSettings: string
@@ -57,6 +58,7 @@ const fr: Dict = {
   extracting: 'Extraction…',
   errorUnknownPlatform: 'Lien non reconnu. Colle un lien de post X, TikTok, Facebook, Instagram ou Snapchat.',
   errorComingSoon: (label) => `${label} arrive bientôt — pas encore disponible.`,
+  comingSoon: 'bientôt',
   navHome: 'Accueil',
   navDownloads: 'Téléchargés',
   navSettings: 'Paramètres',
@@ -104,6 +106,7 @@ const en: Dict = {
   extracting: 'Extracting…',
   errorUnknownPlatform: 'Link not recognized. Paste a post link from X, TikTok, Facebook, Instagram or Snapchat.',
   errorComingSoon: (label) => `${label} is coming soon — not available yet.`,
+  comingSoon: 'soon',
   navHome: 'Home',
   navDownloads: 'Downloads',
   navSettings: 'Settings',

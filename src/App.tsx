@@ -168,15 +168,27 @@ function App() {
             </form>
 
             <ul className="flex flex-wrap gap-2 mt-5 list-none p-0">
-              {PLATFORMS.map((p) => (
-                <li
-                  key={p.id}
-                  className="flex items-center gap-2 bg-surface border border-border rounded-2xl pl-3 pr-3.5 py-2"
-                >
-                  <PlatformIcon id={p.id} />
-                  <span className="text-xs font-medium text-text">{p.label}</span>
-                </li>
-              ))}
+              {PLATFORMS.map((p) => {
+                const disabled = p.status === 'bientôt'
+                return (
+                  <li
+                    key={p.id}
+                    className={`flex items-center gap-2 border rounded-2xl pl-3 pr-3.5 py-2 ${
+                      disabled ? 'bg-surface-2/60 border-border/60' : 'bg-surface border-border'
+                    }`}
+                  >
+                    <PlatformIcon id={p.id} className={disabled ? 'text-text-soft/50 shrink-0' : undefined} />
+                    <span className={`text-xs font-medium ${disabled ? 'text-text-soft/70' : 'text-text'}`}>
+                      {p.label}
+                    </span>
+                    {disabled && (
+                      <span className="text-[10px] text-text-soft/60 border-l border-border/60 pl-2 ml-0.5">
+                        {t.comingSoon}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
 
             {/* aria-live : sinon un lecteur d'écran n'annonce ni l'erreur ni le résultat. */}
