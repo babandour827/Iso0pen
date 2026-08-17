@@ -14,8 +14,8 @@ function syndicationToken(id: string): string {
 }
 
 interface Variant {
-  type: string
-  src: string
+  content_type: string
+  url: string
   bitrate?: number
 }
 
@@ -26,14 +26,14 @@ interface MediaDetail {
 }
 
 function bestVariant(variants: Variant[]): Variant | null {
-  const mp4s = variants.filter((v) => v.type === 'video/mp4')
+  const mp4s = variants.filter((v) => v.content_type === 'video/mp4')
   mp4s.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
   return mp4s[0] ?? null
 }
 
 /** Twitter encode la résolution dans le chemin (…/vid/avc1/1280x720/…). */
-function resolutionFrom(src: string): string | null {
-  const m = src.match(/\/(\d+)x(\d+)\//)
+function resolutionFrom(url: string): string | null {
+  const m = url.match(/\/(\d+)x(\d+)\//)
   return m ? `${m[2]}p` : null
 }
 
@@ -55,10 +55,10 @@ function toMediaItem(media: MediaDetail, author: string, id: string, index: numb
   if (!variant) return null
 
   return {
-    sourceUrl: variant.src,
+    sourceUrl: variant.url,
     filename: `galsen-${author}-${id}${suffix}.mp4`,
     qualityLabel:
-      resolutionFrom(variant.src) ??
+      resolutionFrom(variant.url) ??
       (variant.bitrate ? `${Math.round(variant.bitrate / 1000)} kbps` : 'HD'),
     thumbnailUrl: media.media_url_https,
     kind: media.type === 'animated_gif' ? 'gif' : 'video',
